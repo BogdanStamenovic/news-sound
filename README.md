@@ -97,6 +97,7 @@ Total 20 files, 42.5 MB. Head-to-head results that changed the design:
 | hit: pure DSP vs MusicGen stab + DSP | 0.107 | **0.183** |
 | theme: DSP slam vs hybrid slam (best of 5 vs 8) | 0.280 | **0.419** |
 | breaking_alert: DSP vs DSP + stab | 0.257 | **0.286** |
+| hybrid hit: MusicGen part as generated vs cut at its strongest onset | **0.183** | 0.155 (kept as `NEWS_SOUND_ALIGN_STABS=1`) |
 | bed loop tempo: librosa vs onset-autocorrelation comb | 126 BPM (wrong), corr 0.39 | **120 BPM**, corr 0.59 |
 
 Timing: MusicGen stereo-melody in fp16 makes about 10 s of audio in 15-25 s on the
@@ -129,6 +130,10 @@ This list is the honest part.
   that candidate also scored low, so it was not picked.
 - **Hit scores look low (0.13-0.18)** because CLAP hears them as "a bass drum hit"
   (0.28) more than "cinematic impact". They are relative ranks, not quality grades.
+- **The "orchestral stab" in the hybrid hits is mostly not at t=0.** MusicGen's
+  loudest moment in a 2 s "single hit" clip lands at 0.8-1.9 s, and the hybrid
+  fades it out from 0.6 s, so the attack is the DSP boom and the orchestra is the
+  colour behind it. Cutting at MusicGen's onset scored lower and is off by default.
 - **Interactive `ownbox remove` prompts were not exercised** (no TTY in the agent
   session); the non-interactive path was: it deletes the venv and keeps weights,
   cache and kit.

@@ -53,6 +53,9 @@ class Build:
         self.scorer = Scorer(CLAP)
         self.manifest: list[dict] = []
         self.report: dict = {}
+        # Off by default: aligning MusicGen's strongest onset to t=0 scored lower on CLAP
+        # (best hybrid hit 0.155 aligned vs 0.183 unaligned, 8 candidates each, 2026-12-05).
+        self.align_stabs = os.environ.get("NEWS_SOUND_ALIGN_STABS", "0") == "1"
         mp = os.path.join(out, "manifest.json")
         if os.path.exists(mp):  # partial rebuilds keep the other entries
             self.manifest = json.load(open(mp))
@@ -176,6 +179,11 @@ class Build:
         for j, r in zip(jobs, raws):
             rng = np.random.default_rng(j["seed"] * 7 + int(j["tag"][1]))
             mus = resample(r, 32000)
+            # MusicGen rarely puts its loudest stab at t=0 (measured peaks at 0.8-1.9 s);
+            # optionally cut at the strongest onset and put that on the downbeat.
+            if self.align_stabs:
+                mus = mus[max(0, strongest_onset(mus) - int(0.01 * SR)):]
+                mus = pad_to(mus, int(compose.HIT_DUR * SR))
             # keep the stab, kill whatever MusicGen continued with after it
             mus = mus * gain_curve(len(mus), [(0, 0), (0.6, 0), (1.6, -40), (2.0, -60)])[:, None]
             d = sfx.impact(rng, 0.9)
@@ -310,6 +318,16 @@ class Build:
 
 
 LOOP_XFADE = 0.25
+
+
+def strongest_onset(x: np.ndarray, hop_s: float = 0.005) -> int:
+    """Sample index of the largest short-term energy jump (dB per 20 ms) in a clip."""
+    m = np.abs(x).max(axis=1) if x.ndim == 2 else np.abs(x)
+    h = int(hop_s * SR)
+    n = len(m) // h
+    e = 20 * np.log10(m[: n * h].reshape(n, h).max(axis=1) + 1e-6)
+    rise = e[4:] - e[:-4]
+    return int((np.argmax(rise) + 4) * h - 2 * h)
 
 
 def gain_curve(n: int, points: list[tuple[float, float]]) -> np.ndarray:
