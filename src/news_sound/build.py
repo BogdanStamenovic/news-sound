@@ -330,12 +330,26 @@ def loud_kind_target(k):
     return f"{v} LUFS" if mode == "lufs" else f"peak {v} dBFS"
 
 
+def estimate_tempo(m: np.ndarray, lo: float = 70, hi: float = 170) -> float:
+    """Onset-envelope autocorrelation tempo (numpy only; librosa's numba beat tracker hung
+    for minutes on a loaded box, so it is not used here)."""
+    hop = SR // 100
+    n = len(m) // hop
+    e = np.sqrt((m[: n * hop].reshape(n, hop) ** 2).mean(axis=1))
+    onset = np.maximum(np.diff(np.log(e + 1e-6)), 0)
+    onset -= onset.mean()
+    ac = np.correlate(onset, onset, mode="full")[len(onset) - 1:]
+    lags = np.arange(len(ac))
+    ok = (lags >= 6000 / hi) & (lags <= 6000 / lo)
+    lag = lags[ok][np.argmax(ac[ok])]
+    t = 6000.0 / lag
+    return t * 2 if t < 90 else t
+
+
 def make_loop(y: np.ndarray, target=(20.0, 27.0)):
     """Find a loop unit [a, a+L) where y[a+L:] best continues y[a:] (waveform xcorr), bake a crossfade."""
-    import librosa
     m = y.mean(axis=1)
-    tempo, _ = librosa.beat.beat_track(y=librosa.resample(m, orig_sr=SR, target_sr=22050), sr=22050)
-    tempo = float(np.atleast_1d(tempo)[0]) or 120.0
+    tempo = estimate_tempo(m)
     bar = 4 * 60 / tempo
     nbars = max(1, int(round(np.mean(target) / bar)))
     L0 = nbars * bar
@@ -353,7 +367,8 @@ def make_loop(y: np.ndarray, target=(20.0, 27.0)):
             break
         from scipy.signal import fftconvolve
         xc = fftconvolve(reg, seg[::-1], mode="valid")
-        e_reg = np.sqrt(np.convolve(reg ** 2, np.ones(W), mode="valid")) * np.sqrt((seg ** 2).sum())
+        cs = np.concatenate([[0.0], np.cumsum(reg.astype(np.float64) ** 2)])
+        e_reg = np.sqrt(cs[W:] - cs[:-W]) * np.sqrt((seg ** 2).sum())  # sliding energy, O(n)
         nc = xc / (e_reg + 1e-9)
         k = int(np.argmax(nc))
         if nc[k] > best[0]:
@@ -369,4 +384,4 @@ def make_loop(y: np.ndarray, target=(20.0, 27.0)):
     jump = float(np.abs(unit[0] - unit[-1]).max())
     typical = float(np.percentile(np.abs(np.diff(unit, axis=0)).max(axis=1), 99))
     return unit, {"loop_corr": round(corr, 4), "unit_s": round(L / SR, 4), "start_in_raw_s": round(a / SR, 3),
-                  "tempo_bpm": round(tempo, 1), "wrap_jump_vs_p99_step": round(jump / (typical + 1e-9), 3)}
+                  "tempo_bpm": round(float(tempo), 1), "wrap_jump_vs_p99_step": round(jump / (typical + 1e-9), 3)}

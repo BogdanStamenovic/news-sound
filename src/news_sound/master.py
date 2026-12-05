@@ -16,7 +16,7 @@ TARGETS = {  # kind -> (mode, value)
 
 def true_peak_db(x: np.ndarray) -> float:
     up = signal.resample_poly(stereo(x), 4, 1, axis=0)
-    return round(20 * np.log10(np.abs(up).max() + 1e-12), 2)
+    return round(float(20 * np.log10(np.abs(up).max() + 1e-12)), 2)
 
 
 def lufs(x: np.ndarray) -> float | None:
