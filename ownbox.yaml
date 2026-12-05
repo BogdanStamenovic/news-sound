@@ -1,0 +1,15 @@
+schema: 1
+name: news-sound
+description: Generate an original broadcast-news sound kit (cold-open theme, loopable bed, stings, whooshes, hits, risers, alerts) locally with MusicGen + layered DSP, scored by CLAP.
+homepage: https://github.com/BogdanStamenovic/news-sound
+tags: [cli, audio, music, sfx, gpu, python]
+install:
+  platforms: [linux]
+  setup:
+    linux: [./ownbox.sh setup]
+  update:
+    linux: [./ownbox.sh update]
+  remove:
+    linux: [./ownbox.sh remove]
+command:
+  linux: .venv/bin/news-sound

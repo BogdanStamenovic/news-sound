@@ -1,0 +1,31 @@
+[project]
+name = "news-sound"
+version = "0.1.0"
+description = "Generate an original broadcast-news sound kit (themes, bed, stings, SFX) locally with MusicGen + DSP, scored by CLAP."
+requires-python = ">=3.11,<3.13"
+license = "MIT"
+dependencies = [
+  "numpy<2.4",
+  "scipy",
+  "soundfile",
+  "pyloudnorm",
+]
+
+[project.optional-dependencies]
+ml = [
+  "torch>=2.4",
+  "torchaudio",
+  "transformers>=4.56",
+  "accelerate",
+  "librosa",
+]
+
+[project.scripts]
+news-sound = "news_sound.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/news_sound"]
