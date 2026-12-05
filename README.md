@@ -79,8 +79,8 @@ seed, rank).
 
 | Item | Dur (s) | LUFS-I | True peak (dBFS) | Score | CLAP | Picked from | Generator of winner |
 |---|---|---|---|---|---|---|---|
-| open_theme | 10.50 | -16.1 | -1.3 | 0.419 | 0.419 | 8 | MusicGen + hybrid slam; slam at 7.0 s, +7.3 LU jump |
-| bed_loop | 95.97 | -24.0 | -12.2 | 0.354 | 0.320 | 8 | MusicGen; 24.0 s unit (12 bars at 120 BPM) ×4, junction corr 0.59 |
+| open_theme | 10.50 | -16.1 | -1.3 | 0.364 | 0.350 | 8 | MusicGen + hybrid slam; slam at 7.0 s, +8.6 dB jump |
+| bed_loop | 95.97 | -24.0 | -12.2 | 0.348 | 0.289 | 8 | MusicGen; 24.0 s unit (12 bars at 120 BPM) ×4, junction corr 0.59 |
 | segment_sting_1..4 | 2.9-3.0 | -16.0 | -2.5 to -3.8 | 0.40-0.45 | 0.42-0.45 | 4 each | MusicGen + whoosh + hybrid hit |
 | outro_theme | 8.00 | -16.2 | -1.3 | 0.390 | 0.417 | 8 | MusicGen + hybrid final hit at 4.0 s |
 | hit_1..3 | 2.60 | -16.8 to -18.3 | -3.0 | 0.13-0.18 | 0.14-0.21 | 24 (16 DSP + 8 hybrid) | all three hybrid |
@@ -95,7 +95,7 @@ Total 20 files, 42.5 MB. Head-to-head results that changed the design:
 | Comparison (same CLAP prompt) | Best A | Best B |
 |---|---|---|
 | hit: pure DSP vs MusicGen stab + DSP | 0.107 | **0.183** |
-| theme: DSP slam vs hybrid slam (best of 5 vs 8) | 0.280 | **0.419** |
+| theme: DSP slam vs hybrid slam (same 8 MusicGen takes) | 0.246, slam jump 5.6 dB | **0.364**, slam jump 8.6 dB |
 | breaking_alert: DSP vs DSP + stab | 0.257 | **0.286** |
 | hybrid hit: MusicGen part as generated vs cut at its strongest onset | **0.183** | 0.155 (kept as `NEWS_SOUND_ALIGN_STABS=1`) |
 | bed loop tempo: librosa vs onset-autocorrelation comb | 126 BPM (wrong), corr 0.39 | **120 BPM**, corr 0.59 |
@@ -128,6 +128,9 @@ This list is the honest part.
 - **The tempo estimate is simple** (onset autocorrelation with a 120 BPM prior). It is
   right on the bed guide and 7 of 8 bed generations; one came out at 146 BPM, and
   that candidate also scored low, so it was not picked.
+- **CLAP numbers for clips over 10 s depend on its crop.** Before the crop was
+  seeded, re-scoring the same theme gave 0.419 one run and 0.364 the next. Treat
+  differences under ~0.05 as ties.
 - **Hit scores look low (0.13-0.18)** because CLAP hears them as "a bass drum hit"
   (0.28) more than "cinematic impact". They are relative ranks, not quality grades.
 - **The "orchestral stab" in the hybrid hits is mostly not at t=0.** MusicGen's
