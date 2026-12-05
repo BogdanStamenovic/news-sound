@@ -24,6 +24,7 @@ PROMPTS = {
     "theme": "epic cinematic broadcast news opening theme, powerful orchestral brass, timpani hits, driving synth pulse, staccato strings, big dramatic intro",
     "outro": "cinematic news program closing theme, orchestral brass and strings over a synth pulse, resolving final chord",
     "sting": "short dramatic news transition sting, orchestral brass hit with timpani and synth swell",
+    "hit": "one single massive cinematic orchestral hit, brass stab with timpani and taiko boom, then silence",
     "bed": "news broadcast background underscore, steady driving synth pulse, ticking hi-hats, low strings, minimal, serious, no melody",
 }
 CLAP_TARGET = {
@@ -129,8 +130,12 @@ class Build:
     # ---------- SFX ----------
     def sfx_items(self):
         self.log("SFX (procedural, CPU)")
-        for i, c in enumerate(self._keep("hit", self._sfx_pool("hit", self.n * 2, 1000), 3)):
-            self._write(f"hit_{i + 1}", c["x"], "hit", "sfx", DSP_LICENSE + "; layered sub-drop/click/body/metal ring/room", scores=self._sel(c, i + 1))
+        pool = self._sfx_pool("hit", self.n * 2, 1000)
+        for c in pool:
+            c["src"] = DSP_LICENSE + "; layered sub-drop/click/body/metal ring/room"
+        pool += self._hybrid_hits()
+        for i, c in enumerate(self._keep("hit", pool, 3)):
+            self._write(f"hit_{i + 1}", c["x"], "hit", "sfx", c["src"], scores=self._sel(c, i + 1) | {"generator": c.get("gen", "dsp")})
         for i, c in enumerate(self._keep("whoosh", self._sfx_pool("whoosh", self.n * 3, 2000), 5)):
             self._write(f"whoosh_{i + 1}", c["x"], "whoosh", "sfx", DSP_LICENSE + "; swept band-pass noise, doppler tone, pan", scores=self._sel(c, i + 1))
         for i, c in enumerate(self._keep("riser", self._sfx_pool("riser", self.n * 2, 3000), 2)):
@@ -147,12 +152,38 @@ class Build:
         m = measure(y)
         e["loudness"] = {"target": "peak -15 dBFS (subtle, deliberately below the -3 dBFS SFX target)", "lufs_i": m["lufs_i"], "true_peak_dbfs": m["true_peak_dbfs"]}
 
+    def _hybrid_hits(self) -> list[dict]:
+        """MusicGen orchestral stab + DSP sub/transient. Skipped (DSP only) without a GPU or cache."""
+        jobs = [{"tag": f"g{i % 4}", "prompt": PROMPTS["hit"], "guide": compose.hit_guide(i % 4), "dur": compose.HIT_DUR, "seed": 61 + i // 4} for i in range(self.n)]
+        try:
+            raws = self._raw("hit", jobs)
+        except SystemExit as e:
+            self.log(f"  hybrid hits skipped: {e}")
+            return []
+        out = []
+        for j, r in zip(jobs, raws):
+            rng = np.random.default_rng(j["seed"] * 7 + int(j["tag"][1]))
+            mus = resample(r, 32000)
+            # keep the stab, kill whatever MusicGen continued with after it
+            mus = mus * gain_curve(len(mus), [(0, 0), (0.6, 0), (1.6, -40), (2.0, -60)])[:, None]
+            d = sfx.impact(rng, 0.9)
+            x = mix_at(normalize_peak(mus, -3), normalize_peak(d, -6), 0.0)
+            x = fade(pad_to(compress(x, -12, 3, 0.002, 0.12, 2), int(2.6 * SR)), 0, 0.4)
+            sc = self._score(normalize_peak(x, -3), "hit", 0.6)
+            out.append({"seed": j["seed"] * 10 + int(j["tag"][1]), "x": x, "gen": "musicgen+dsp",
+                        "src": MG_LICENSE + "; orchestral stab from an original chord guide, layered with a DSP sub/transient", **sc})
+        return out
+
     # ---------- music ----------
     def theme(self):
         self.log("open_theme (MusicGen + DSP slam)")
         g = compose.theme_guide()
         raws = self._raw("theme", [{"tag": "v1", "prompt": PROMPTS["theme"], "guide": g, "dur": compose.THEME_DUR, "seed": s, "guidance": GUIDANCE} for s in range(11, 11 + self.n)])
         slam_pool = self._keep("slam", self._sfx_pool("slam", 6, 5000), 1)[0]["x"]
+        hyb = sorted(self._hybrid_hits(), key=lambda c: c["score"], reverse=True)
+        if hyb:  # orchestral stab on top of the DSP boom: the hybrid won the hit head-to-head
+            slam_pool = mix_at(normalize_peak(slam_pool, -1), normalize_peak(hyb[0]["x"], -2), 0.0)
+        cold = hyb[1]["x"] if len(hyb) > 1 else None
         cands = []
         for i, r in enumerate(raws):
             seed = 11 + i
@@ -160,7 +191,7 @@ class Build:
             mus = master(pad_to(resample(r, 32000), int(compose.THEME_DUR * SR)), "theme") * db(-7)
             # Arc: build ramp -> 0.2 s pre-slam gap -> slam with the band back louder.
             x = mus * gain_curve(len(mus), [(0.0, -4), (6.75, 0), (6.82, -24), (7.0, -24), (7.02, 2), (10.5, 2)])[:, None]
-            x = mix_at(x, normalize_peak(sfx.impact(rng, 1.0), -1.5), 0.0)
+            x = mix_at(x, normalize_peak(cold if cold is not None else sfx.impact(rng, 1.0), -1.5), 0.0)
             rz = sfx.riser(rng, 2.6)
             x = mix_at(x, normalize_peak(rz, -7), compose.SLAM_S - len(rz) / SR)
             x = mix_at(x, normalize_peak(slam_pool, 0), compose.SLAM_S - 0.004)
@@ -171,20 +202,24 @@ class Build:
             sc["score"] = round(sc["score"] + 0.01 * min(sc["slam_contrast_lu"], 8), 4)
             cands.append({"seed": seed, "x": x, **sc})
         c = self._keep("open_theme", cands, 1)[0]
-        self._write("open_theme", c["x"], "theme", "theme", MG_LICENSE + "; conditioned on an original D-minor guide (compose.py); DSP cold-open hit, riser and logo slam layered on top",
+        self._write("open_theme", c["x"], "theme", "theme", MG_LICENSE + "; conditioned on an original D-minor guide (compose.py); cold-open hit and logo slam are MusicGen orchestral stabs layered with DSP boom; DSP riser into the slam",
                     marks={"slam_s": compose.SLAM_S}, scores=self._sel(c, 1))
 
     def outro(self):
         self.log("outro_theme")
         g = compose.outro_guide()
         raws = self._raw("outro", [{"tag": "v1", "prompt": PROMPTS["outro"], "guide": g, "dur": compose.OUTRO_DUR, "seed": s, "guidance": GUIDANCE} for s in range(21, 21 + self.n)])
+        hyb = sorted(self._hybrid_hits(), key=lambda c: c["score"], reverse=True)
         cands = []
         for i, r in enumerate(raws):
             seed = 21 + i
             rng = np.random.default_rng(seed)
             x = master(pad_to(resample(r, 32000), int(compose.OUTRO_DUR * SR)), "theme") * db(-7)
             x = x * gain_curve(len(x), [(0.0, -2), (3.85, 0), (3.92, -18), (4.0, -18), (4.02, 2), (8.0, 2)])[:, None]
-            x = mix_at(x, normalize_peak(sfx.impact(rng, 1.1), -1), 4.0)
+            fh = sfx.impact(rng, 1.1)
+            if hyb:
+                fh = mix_at(normalize_peak(fh, -2), normalize_peak(hyb[0]["x"], -1), 0.0)
+            x = mix_at(x, normalize_peak(fh, -1), 4.0)
             w = sfx.whoosh(rng)
             x = mix_at(x, normalize_peak(w, -9), 4.0 - len(w) / SR * 0.6)
             x = pad_to(x, int(compose.OUTRO_DUR * SR))
@@ -192,7 +227,7 @@ class Build:
             sc = self._score(x, "outro")
             cands.append({"seed": seed, "x": x, **sc})
         c = self._keep("outro_theme", cands, 1)[0]
-        self._write("outro_theme", c["x"], "theme", "theme", MG_LICENSE + "; original guide; DSP whoosh and final hit at 4.0 s",
+        self._write("outro_theme", c["x"], "theme", "theme", MG_LICENSE + "; original guide; DSP whoosh and a hybrid (MusicGen stab + DSP boom) final hit at 4.0 s",
                     marks={"final_hit_s": 4.0}, scores=self._sel(c, 1))
 
     def stings(self):
@@ -203,6 +238,7 @@ class Build:
             for s in range(per):
                 jobs.append({"tag": f"g{gi}", "prompt": PROMPTS["sting"], "guide": compose.sting_guide(gi), "dur": compose.STING_DUR, "seed": 31 + s, "guidance": GUIDANCE, "gi": gi})
         raws = self._raw("sting", jobs)
+        hyb = sorted(self._hybrid_hits(), key=lambda c: c["score"], reverse=True)
         best_per_guide = []
         for gi in range(4):
             cands = []
@@ -214,7 +250,8 @@ class Build:
                 w = sfx.whoosh(rng)
                 lead = len(w) / SR * 0.6
                 x = mix_at(normalize_peak(w, -9), mus, lead)
-                x = mix_at(x, normalize_peak(sfx.impact(rng, 0.7), -6), lead)
+                h = hyb[(gi + j["seed"]) % len(hyb)]["x"] if hyb else sfx.impact(rng, 0.7)
+                x = mix_at(x, normalize_peak(h, -6), lead)
                 x = pad_to(x, int(min(3.0, lead + compose.STING_DUR) * SR))
                 x = fade(compress(x, -12, 2.5, 0.005, 0.15), 0.0, 0.6)
                 sc = self._score(x, "sting")
@@ -222,7 +259,7 @@ class Build:
             best_per_guide.append(self._keep(f"segment_sting_{gi + 1}", cands, 1)[0])
         for i, c in enumerate(best_per_guide):
             self._write(f"segment_sting_{i + 1}", c["x"], "sting", "theme",
-                        MG_LICENSE + f"; original sting guide {i + 1}; DSP whoosh lead-in and hit",
+                        MG_LICENSE + f"; original sting guide {i + 1}; DSP whoosh lead-in and a hybrid hit",
                         marks={"hit_s": round(c["lead"], 3)}, scores=self._sel(c, 1))
 
     def bed(self):

@@ -28,7 +28,9 @@ deps() {
   # Python 3.11: torch/transformers audio stack; the box default 3.14 lacks wheels for parts of it.
   [ -x "$HOME_DIR/venv/bin/python" ] || uv venv -q --python 3.11 "$HOME_DIR/venv"
   [ -L .venv ] || { rm -rf .venv; ln -s "$HOME_DIR/venv" .venv; }
-  uv pip install -q --python "$HOME_DIR/venv/bin/python" -e '.[ml]'
+  # Non-editable: the venv is shared by every checkout that points at $NEWS_SOUND_HOME, so it
+  # must hold a copy of the code rather than a link back into one particular checkout.
+  uv pip install -q --python "$HOME_DIR/venv/bin/python" --reinstall-package news-sound '.[ml]'
 }
 
 fetch() {  # repo dir files...

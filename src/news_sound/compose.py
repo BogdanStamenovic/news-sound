@@ -107,3 +107,13 @@ def bed_guide() -> np.ndarray:
         t += BED_BAR
         i += 1
     return render(bass, chords, BED_DUR, mel_gain=1.0, chord_gain=0.3)
+
+
+HIT_DUR = 2.0
+
+
+def hit_guide(i: int) -> np.ndarray:
+    """One chord stab at t=0 then silence: asks MusicGen-melody for a single orchestral hit."""
+    roots = [(50, "m"), (46, "M"), (45, "M"), (43, "m")]
+    root, q = roots[i % 4]
+    return render([(0.0, 0.35, root + 12)], [(0.0, 0.35, root, q)], HIT_DUR)
