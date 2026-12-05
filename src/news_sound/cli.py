@@ -40,7 +40,8 @@ def cmd_status(a) -> int:
         return 1
     for e in json.load(open(p)):
         l = e.get("loudness", {})
-        print(f"{e['name']:18} {e['duration_s']:7.2f}s  {str(l.get('lufs_i')):>7} LUFS  TP {l.get('true_peak_dbfs'):>6}  score {e.get('selection', {}).get('score')}")
+        lu = "n/a" if l.get("lufs_i") is None else f"{l['lufs_i']:.1f}"
+        print(f"{e['name']:18} {e['duration_s']:7.2f}s  {lu:>6} LUFS  TP {l.get('true_peak_dbfs', 0):6.2f} dBFS  score {e.get('selection', {}).get('score')}")
     return 0
 
 

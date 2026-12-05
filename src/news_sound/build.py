@@ -351,11 +351,16 @@ def estimate_tempo(m: np.ndarray, lo: float = 70, hi: float = 170) -> float:
     onset = np.maximum(np.diff(np.log(e + 1e-6)), 0)
     onset -= onset.mean()
     ac = np.correlate(onset, onset, mode="full")[len(onset) - 1:]
-    lags = np.arange(len(ac))
-    ok = (lags >= 6000 / hi) & (lags <= 6000 / lo)
-    lag = lags[ok][np.argmax(ac[ok])]
-    t = 6000.0 / lag
-    return t * 2 if t < 90 else t
+    # Comb over beat multiples (a 3-eighth accent pattern otherwise wins as "80 BPM"),
+    # weighted by a one-octave log-normal prior centred on 120 BPM, as beat trackers do.
+    best_t, best_v = 120.0, -np.inf
+    for lag in range(int(6000 / hi), int(6000 / lo) + 1):
+        ks = [k * lag for k in (1, 2, 3, 4) if k * lag < len(ac)]
+        t = 6000.0 / lag
+        v = np.mean(ac[ks]) * np.exp(-0.5 * np.log2(t / 120) ** 2)
+        if v > best_v:
+            best_t, best_v = t, v
+    return best_t
 
 
 def make_loop(y: np.ndarray, target=(20.0, 27.0)):

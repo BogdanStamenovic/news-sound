@@ -53,6 +53,9 @@ class Scorer:
 
     def audio_emb(self, x: np.ndarray) -> np.ndarray:
         m = mono(x).astype(np.float32)
+        # CLAP's feature extractor picks random crops of clips over 10 s; seed it so a
+        # re-score of the same audio gives the same number (it drifted ~0.01 otherwise).
+        np.random.seed(0)
         inp = self.proc(audio=[m], sampling_rate=SR, return_tensors="pt")
         with self.torch.inference_mode():
             e = self.model.get_audio_features(**inp)

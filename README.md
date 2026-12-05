@@ -75,9 +75,37 @@ news-sound status                      # names, durations, LUFS, true peak, scor
 license), `loudness` (target, measured LUFS, true peak) and `selection` (score, CLAP,
 seed, rank).
 
+## Measured (kit built 2026-12-05, RTX 4060 8 GB shared with another agent)
+
+| Item | Dur (s) | LUFS-I | True peak (dBFS) | Score | CLAP | Picked from | Generator of winner |
+|---|---|---|---|---|---|---|---|
+| open_theme | 10.50 | -16.1 | -1.3 | 0.419 | 0.419 | 8 | MusicGen + hybrid slam; slam at 7.0 s, +7.3 LU jump |
+| bed_loop | 95.97 | -24.0 | -12.2 | 0.354 | 0.320 | 8 | MusicGen; 24.0 s unit (12 bars at 120 BPM) ×4, junction corr 0.59 |
+| segment_sting_1..4 | 2.9-3.0 | -16.0 | -2.5 to -3.8 | 0.40-0.45 | 0.42-0.45 | 4 each | MusicGen + whoosh + hybrid hit |
+| outro_theme | 8.00 | -16.2 | -1.3 | 0.390 | 0.417 | 8 | MusicGen + hybrid final hit at 4.0 s |
+| hit_1..3 | 2.60 | -16.8 to -18.3 | -3.0 | 0.13-0.18 | 0.14-0.21 | 24 (16 DSP + 8 hybrid) | all three hybrid |
+| whoosh_1..5 | 0.77-1.05 | -15.0 to -16.8 | -3.0 | 0.41-0.43 | same | 24 | DSP |
+| riser_1..2 | 2.63-2.65 | -13.2 / -13.9 | -3.0 | 0.29 / 0.25 | same | 16 | DSP |
+| breaking_alert | 3.11 | -16.9 | -3.0 | 0.286 | 0.286 | 32 (16 DSP + 16 DSP+stab) | DSP + orchestral stab |
+| ui_blip | 0.47 | -16.1 | -3.0 | 0.253 | same | 16 | DSP |
+| ticker_tick | 0.06 | n/a | -15.0 | (meaningless) | | 16 | DSP |
+
+Total 20 files, 42.5 MB. Head-to-head results that changed the design:
+
+| Comparison (same CLAP prompt) | Best A | Best B |
+|---|---|---|
+| hit: pure DSP vs MusicGen stab + DSP | 0.107 | **0.183** |
+| theme: DSP slam vs hybrid slam (best of 5 vs 8) | 0.280 | **0.419** |
+| breaking_alert: DSP vs DSP + stab | 0.257 | **0.286** |
+| bed loop tempo: librosa vs onset-autocorrelation comb | 126 BPM (wrong), corr 0.39 | **120 BPM**, corr 0.59 |
+
+Timing: MusicGen stereo-melody in fp16 makes about 10 s of audio in 15-25 s on the
+4060 (more when the other agent holds the GPU). A full build from scratch is about
+12 min of GPU time and 3 min of CPU; a `--no-gpu` re-master is about 2 min.
+
 ## Limitations
 
-See the measured numbers in the section below; this list is the honest part.
+This list is the honest part.
 
 - **License of the music.** MusicGen weights are CC-BY-NC 4.0. The generated themes,
   bed and stings are fine for private use (a projector at home) and not cleared for
@@ -92,7 +120,16 @@ See the measured numbers in the section below; this list is the honest part.
   also reads the DSP hits as "a bass drum hit" more than "cinematic impact".
 - **The ticker tick is too short (60 ms) for CLAP or integrated loudness**; its score
   and LUFS are not meaningful (LUFS is recorded as null).
-- **Bed loop** is one ~23 s unit tiled 4×, so it repeats audibly if you listen for it.
-  The wrap is sample-continuous by construction; the junction's waveform correlation
-  is low (~0.4), so the 0.25 s crossfade is doing the work.
+- **Bed loop** is one 24 s unit tiled 4×, so it repeats audibly if you listen for it.
+  The wrap is sample-continuous by construction (step at the wrap 0.0014 vs a 99th
+  percentile step of 0.0096); the junction's waveform correlation is 0.59, so the
+  0.25 s crossfade still does part of the work.
+- **The tempo estimate is simple** (onset autocorrelation with a 120 BPM prior). It is
+  right on the bed guide and 7 of 8 bed generations; one came out at 146 BPM, and
+  that candidate also scored low, so it was not picked.
+- **Hit scores look low (0.13-0.18)** because CLAP hears them as "a bass drum hit"
+  (0.28) more than "cinematic impact". They are relative ranks, not quality grades.
+- **Interactive `ownbox remove` prompts were not exercised** (no TTY in the agent
+  session); the non-interactive path was: it deletes the venv and keeps weights,
+  cache and kit.
 - **No human listening test** decided anything; selection is fully automatic.
