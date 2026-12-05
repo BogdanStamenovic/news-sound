@@ -14,10 +14,10 @@ The music is written for this project (D minor, a rising-fourth motif in
 Every item goes through the same loop: **generate several candidates → score each
 automatically → keep the best → master to a loudness target → measure and record.**
 
-| Item | Generator | Candidates (default `-n 6`) | Kept |
+| Item | Generator | Candidates (default `-n 8`) | Kept |
 |---|---|---|---|
 | `open_theme` | MusicGen stereo-melody conditioned on an original guide track, plus DSP cold-open hit, riser and logo slam layered at a known time | n | 1 |
-| `bed_loop` | MusicGen on a 120 BPM pulse guide; loop cut at the best-correlating bar boundary, crossfade baked in, tiled | n-1 | 1 |
+| `bed_loop` | MusicGen on a 120 BPM pulse guide; loop cut at the best-correlating bar boundary, crossfade baked in, tiled | n | 1 |
 | `segment_sting_1..4` | MusicGen on 4 short original guides, DSP whoosh lead-in + hit | n/2 per guide | 1 per guide |
 | `outro_theme` | MusicGen on an original resolving guide, DSP whoosh + final hit | n | 1 |
 | `hit_*`, `whoosh_*`, `riser_*`, `ui_blip`, `ticker_tick`, `breaking_alert` | Procedural layered DSP (`sfx.py`): sub drop, transient, body, metal ring, swept filters, doppler pan, synthetic stereo room | 2n-3n | 1-5, diversity-filtered |

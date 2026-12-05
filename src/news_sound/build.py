@@ -285,7 +285,7 @@ class Build:
     def bed(self):
         self.log("bed_loop")
         g = compose.bed_guide()
-        raws = self._raw("bed", [{"tag": "v1", "prompt": PROMPTS["bed"], "guide": g, "dur": compose.BED_DUR, "seed": s, "guidance": 3.0} for s in range(41, 41 + max(2, self.n - 1))])
+        raws = self._raw("bed", [{"tag": "v1", "prompt": PROMPTS["bed"], "guide": g, "dur": compose.BED_DUR, "seed": s, "guidance": 3.0} for s in range(41, 41 + max(2, self.n))])
         cands = []
         for i, r in enumerate(raws):
             y = resample(r, 32000)

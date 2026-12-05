@@ -51,7 +51,7 @@ def main(argv=None) -> int:
     b = sub.add_parser("build", help="generate, score and master the kit")
     b.add_argument("--out", default=DEFAULT_OUT)
     b.add_argument("--work", default=DEFAULT_WORK, help="candidate cache (MusicGen raw output is reused)")
-    b.add_argument("-n", type=int, default=6, help="base candidate count per item")
+    b.add_argument("-n", type=int, default=8, help="base candidate count per item")
     b.add_argument("--only", help=f"comma list of {','.join(ITEMS)}")
     b.add_argument("--no-gpu", action="store_true", help="use cached MusicGen output only")
     b.add_argument("--dry-run", action="store_true")
