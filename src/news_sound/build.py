@@ -133,17 +133,29 @@ class Build:
         pool = self._sfx_pool("hit", self.n * 2, 1000)
         for c in pool:
             c["src"] = DSP_LICENSE + "; layered sub-drop/click/body/metal ring/room"
-        pool += self._hybrid_hits()
+        hyb = self._hybrid_hits()
+        pool += hyb
         for i, c in enumerate(self._keep("hit", pool, 3)):
             self._write(f"hit_{i + 1}", c["x"], "hit", "sfx", c["src"], scores=self._sel(c, i + 1) | {"generator": c.get("gen", "dsp")})
         for i, c in enumerate(self._keep("whoosh", self._sfx_pool("whoosh", self.n * 3, 2000), 5)):
             self._write(f"whoosh_{i + 1}", c["x"], "whoosh", "sfx", DSP_LICENSE + "; swept band-pass noise, doppler tone, pan", scores=self._sel(c, i + 1))
         for i, c in enumerate(self._keep("riser", self._sfx_pool("riser", self.n * 2, 3000), 2)):
             self._write(f"riser_{i + 1}", c["x"], "riser", "sfx", DSP_LICENSE + "; noise sweep, rising saw cluster, accelerating tremolo, reverse cymbal", scores=self._sel(c, i + 1))
+        hyb.sort(key=lambda c: c["score"], reverse=True)
         for off, name in enumerate(["ui_blip", "ticker_tick", "breaking_alert"]):
-            c = self._keep(name, self._sfx_pool(name, self.n * 2, 4000 + 100 * off), 1)[0]
+            pool = self._sfx_pool(name, self.n * 2, 4000 + 100 * off)
+            for c in pool:
+                c["src"], c["gen"] = DSP_LICENSE, "dsp"
+            if name == "breaking_alert" and hyb:
+                # same designs with an orchestral stab on the downbeat; CLAP decides which wins
+                for k, c in enumerate(list(pool)):
+                    x = mix_at(normalize_peak(c["x"], -3), normalize_peak(hyb[k % min(3, len(hyb))]["x"], -5), 0.0)
+                    pool.append({"seed": c["seed"], "x": x, "gen": "dsp+musicgen-stab",
+                                 "src": DSP_LICENSE + "; plus a hybrid orchestral stab on the downbeat (" + MG_LICENSE + ")",
+                                 **self._score(normalize_peak(x, -3), name, 0.6)})
+            c = self._keep(name, pool, 1)[0]
             x = c["x"] * (db(-12) if name == "ticker_tick" else 1)
-            self._write(name, x, name, "sfx", DSP_LICENSE, scores=self._sel(c, 1))
+            self._write(name, x, name, "sfx", c["src"], scores=self._sel(c, 1) | {"generator": c["gen"]})
         # ticker is meant to be subtle: re-master at a lower peak than the other SFX
         e = next(e for e in self.manifest if e["name"] == "ticker_tick")
         y, _ = sf.read(e["path"], dtype="float32")
